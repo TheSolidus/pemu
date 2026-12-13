@@ -1,0 +1,57 @@
+name: vita-pfbneo-xmvsfk
+
+# pemu 저장소를 포크한 뒤 이 파일을 .github/workflows/ 에,
+# apply_xmvsfk.py 를 .github/scripts/ 에 넣고
+# Actions 탭에서 "Run workflow" 를 누르면 pfbneo.vpk 가 만들어진다.
+# (pemu 의 vita-release.yml 과 같은 툴체인/빌드 순서를 쓰되 pfbneo 만 빌드)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-pfbneo-xmvsfk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt -yq update
+          sudo apt -yq install build-essential cmake git zip curl perl python3
+
+      - name: Add xmvsfk driver to FBNeo
+        run: |
+          python3 .github/scripts/apply_xmvsfk.py \
+            external/cores/FBNeo/src/burn/drv/capcom/d_cps2.cpp
+
+      - name: Install vita toolchain
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          wget -q https://github.com/vitasdk/autobuilds/releases/download/master-linux-v2.540/vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2
+          sudo tar -xjf vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2 -C /usr/local/
+          vdpm libvita2d freetype bzip2 libpng libconfig zlib sdl2 curl openssl tinyxml2 libarchive minizip zstd xz
+
+      - name: Configure
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          mkdir cmake-build && cd cmake-build
+          cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release .. \
+            -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF
+
+      - name: Build pfbneo
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          cd cmake-build
+          make pfbneo.deps
+          make pfbneo.vpk
+
+      - name: Upload vpk
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfbneo-xmvsfk-vpk
+          path: cmake-build/src/cores/pfbneo/pfbneo.vpk
