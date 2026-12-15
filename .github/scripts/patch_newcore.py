@@ -8,7 +8,7 @@
   1. src/cores/pfbneo/CMakeLists.txt
        - 새 FBNeo 가 쓰는 CPU 코어/외부 라이브러리 include 경로 추가
        - 외부 라이브러리 소스(libspng, libchdr, lzma, zstd, plutosvg) 빌드 목록에 추가
-       - 단독 컴파일하면 안 되는 파일(hmcs40op.cpp, drc_selftest_main.cpp, luagd.cpp) 제외
+       - 단독 컴파일하면 안 되는 파일(hmcs40op.cpp, luagd.cpp)과 PC용 JIT(cpu/drc, Vita에 sys/mman.h 없음) 제외
        - 앱 ID 를 PFBN00002 로 변경 (기존 pFBNeo 와 따로 설치되도록)
   2. sources/fbneo/paths.cpp, drv.cpp
        - 새 코어가 요구하는 전역 변수/함수 (szAppOstPath, szAppArtworkPath, ReinitialiseVideo)
@@ -50,7 +50,7 @@ def patch_cmake(s):
 set(FBN ${CMAKE_SOURCE_DIR}/external/cores/FBNeo/src)
 set(FBL ${FBN}/dep/libs)
 list(FILTER SRC EXCLUDE REGEX "hmcs40op[.]cpp$")
-list(FILTER SRC EXCLUDE REGEX "/drc_selftest_main[.]cpp$")
+list(FILTER SRC EXCLUDE REGEX "/cpu/drc/")
 list(FILTER SRC EXCLUDE REGEX "/burner/luagd[.]cpp$")
 file(GLOB NEWCORE_LIBS_C ${FBL}/libspng/spng.c ${FBL}/libchdr/*.c ${FBL}/lzma/libchdr_lzma.c
         ${FBL}/zstd/zstddeclib.c ${FBL}/plutosvg/plutosvg_all.c)
