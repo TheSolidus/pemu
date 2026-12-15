@@ -1,0 +1,61 @@
+name: vita-pfbneo-newcore
+
+# 포크의 .github/workflows/ 에 이 파일을, .github/scripts/ 에 patch_newcore.py 를 넣고
+# Actions 탭에서 "Run workflow" 를 누르면 최신 FBNeo 코어(2026-12-13)로 만든
+# pfbneo.vpk 가 나온다. 앱 ID 가 달라서 기존 pFBNeo 와 따로 설치된다.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-pfbneo-newcore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt -yq update
+          sudo apt -yq install build-essential cmake git zip curl perl python3
+
+      - name: Update FBNeo core to 2026-12-13
+        run: |
+          cd external/cores/FBNeo
+          git fetch --depth 1 origin be99eee30e1bccd01fbca2d296cc290b9302707a
+          git checkout --force FETCH_HEAD
+          git log -1 --format='%H %cd'
+
+      - name: Patch pemu for the new core
+        run: python3 .github/scripts/patch_newcore.py .
+
+      - name: Install vita toolchain
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          wget -q https://github.com/vitasdk/autobuilds/releases/download/master-linux-v2.540/vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2
+          sudo tar -xjf vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2 -C /usr/local/
+          vdpm libvita2d freetype bzip2 libpng libconfig zlib sdl2 curl openssl tinyxml2 libarchive minizip zstd xz
+
+      - name: Configure
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          mkdir cmake-build && cd cmake-build
+          cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release .. \
+            -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF
+
+      - name: Build pfbneo
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          cd cmake-build
+          make pfbneo.deps
+          make pfbneo.vpk
+
+      - name: Upload vpk
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfbneo-newcore-vpk
+          path: cmake-build/src/cores/pfbneo/pfbneo.vpk
