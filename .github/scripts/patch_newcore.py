@@ -9,18 +9,22 @@
        - 새 FBNeo 가 쓰는 CPU 코어/외부 라이브러리 include 경로 추가
        - 외부 라이브러리 소스(libspng, libchdr, lzma, zstd, plutosvg) 빌드 목록에 추가
        - 단독 컴파일하면 안 되는 파일(hmcs40op.cpp, luagd.cpp)과 PC용 JIT(cpu/drc, Vita에 sys/mman.h 없음) 제외
-       - 앱 ID 를 PFBN00002 로 변경 (기존 pFBNeo 와 따로 설치되도록)
+       - (PFBN_SEPARATE_APP=1 일 때만) 앱 ID 를 PFBN00002 로 변경
   2. sources/fbneo/paths.cpp, drv.cpp
        - 새 코어가 요구하는 전역 변수/함수 (szAppOstPath, szAppArtworkPath, ReinitialiseVideo)
   3. sources/cpu/c68000_intf.cpp (Vita 전용 Cyclone 68000 연결 파일)
        - 새 코어 헤더에는 있지만 이 파일에는 없는 함수 3개 추가
-  4. external/libcross2d/cmake/targets.cmake
+  4. (PFBN_SEPARATE_APP=1 일 때만) external/libcross2d/cmake/targets.cmake
        - LiveArea 표시 이름을 "pFBNeo NEW" 로 변경
 여러 번 실행해도 안전하다.
 """
 import os
 import re
 import sys
+
+# 환경변수 PFBN_SEPARATE_APP=1 이면 기존 pFBNeo 와 따로 설치되는 별도 앱(PFBN00002)으로 만든다.
+# 기본값(없음)은 기존 앱과 같은 앱 ID(PFBN00001)라서 덮어써진다 (앱이 하나만 남음).
+SEPARATE_APP = os.environ.get('PFBN_SEPARATE_APP') == '1'
 
 
 def rw(path, fn):
@@ -63,8 +67,9 @@ list(APPEND INC
 list(APPEND FLAGS -DCHDR_SYSTEM_ZLIB)
 '''
     s = s.replace(anchor, block, 1)
-    s = s.replace('set(TITLE_ID "PFBN00001" CACHE STRING "" FORCE)',
-                  'set(TITLE_ID "PFBN00002" CACHE STRING "" FORCE)', 1)
+    if SEPARATE_APP:
+        s = s.replace('set(TITLE_ID "PFBN00001" CACHE STRING "" FORCE)',
+                      'set(TITLE_ID "PFBN00002" CACHE STRING "" FORCE)', 1)
     return s
 
 
@@ -137,8 +142,9 @@ def main():
         ('src/cores/pfbneo/sources/fbneo/paths.cpp', patch_paths),
         ('src/cores/pfbneo/sources/fbneo/drv.cpp', patch_drv),
         ('src/cores/pfbneo/sources/cpu/c68000_intf.cpp', patch_c68k),
-        ('external/libcross2d/cmake/targets.cmake', patch_targets),
     ]
+    if SEPARATE_APP:
+        jobs.append(('external/libcross2d/cmake/targets.cmake', patch_targets))
     for rel, fn in jobs:
         p = os.path.join(root, rel)
         if not os.path.exists(p):
