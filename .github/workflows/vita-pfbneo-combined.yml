@@ -1,0 +1,68 @@
+name: vita-pfbneo-combined
+
+# 최신 FBNeo 코어(2026-12-13) + 한글패치 롬 9개 드라이버를 한 앱에 넣어 빌드한다.
+# 앱 ID 는 기존 pFBNeo(PFBN00001) 그대로라서 설치하면 기존 앱 위에 덮어써진다.
+# 필요한 파일 (포크에 이미 올려 둔 것):
+#   .github/scripts/patch_newcore.py   (새 버전으로 교체)
+#   .github/scripts/apply_xmvsfk.py
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-pfbneo-combined:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt -yq update
+          sudo apt -yq install build-essential cmake git zip curl perl python3
+
+      - name: Update FBNeo core to 2026-12-13
+        run: |
+          cd external/cores/FBNeo
+          git fetch --depth 1 origin be99eee30e1bccd01fbca2d296cc290b9302707a
+          git checkout --force FETCH_HEAD
+          git log -1 --format='%H %cd'
+
+      - name: Patch pemu for the new core
+        run: python3 .github/scripts/patch_newcore.py .
+
+      - name: Add Korean patch drivers to FBNeo
+        run: |
+          python3 .github/scripts/apply_xmvsfk.py \
+            external/cores/FBNeo/src/burn/drv/capcom/d_cps2.cpp
+
+      - name: Install vita toolchain
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          wget -q https://github.com/vitasdk/autobuilds/releases/download/master-linux-v2.540/vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2
+          sudo tar -xjf vitasdk-x86_64-linux-gnu-2026-05-24_12-05-02.tar.bz2 -C /usr/local/
+          vdpm libvita2d freetype bzip2 libpng libconfig zlib sdl2 curl openssl tinyxml2 libarchive minizip zstd xz
+
+      - name: Configure
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          mkdir cmake-build && cd cmake-build
+          cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release .. \
+            -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF
+
+      - name: Build pfbneo
+        run: |
+          export VITASDK=/usr/local/vitasdk
+          export PATH=$VITASDK/bin:$PATH
+          cd cmake-build
+          make pfbneo.deps
+          make pfbneo.vpk
+
+      - name: Upload vpk
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfbneo-combined-vpk
+          path: cmake-build/src/cores/pfbneo/pfbneo.vpk
